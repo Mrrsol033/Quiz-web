@@ -4,7 +4,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { quizzes } from '@/app/data/quizzes';
-import { Quiz } from '@/app/types/quiz';
 
 export default function TakeQuiz() {
     const params = useParams();
