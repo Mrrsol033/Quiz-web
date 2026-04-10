@@ -1,6 +1,6 @@
 // components/QuizCard.tsx
 import Link from 'next/link';
-import { Quiz } from '@/app/types/quiz';
+import { Quiz } from '@/types/quiz';
 
 export default function QuizCard({ quiz }: { quiz: Quiz }) {
     const difficultyColor = {

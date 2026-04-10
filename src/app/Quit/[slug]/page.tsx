@@ -3,7 +3,12 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { quizzes } from '@/app/data/quizzes';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
+import { ArrowLeft, ArrowRight, Clock, Trophy } from 'lucide-react';
+import { quizzes } from '@/data/quizzes';
 
 export default function TakeQuiz() {
     const params = useParams();
@@ -12,151 +17,152 @@ export default function TakeQuiz() {
 
     const quiz = quizzes.find((q) => q.slug === slug);
 
-    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+    const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
     const [showResults, setShowResults] = useState(false);
     const [timeLeft, setTimeLeft] = useState(0);
+    const [isMounted, setIsMounted] = useState(false);   // ← Added to fix hydration
 
+    // Run only after client mount
     useEffect(() => {
-        if (!quiz) return;
-        setTimeLeft(quiz.timeLimit * 60);
-    }, [quiz]);
+        setIsMounted(true);
+    }, []);
 
+    // Initialize quiz data after mount
     useEffect(() => {
-        if (timeLeft <= 0 || showResults) return;
+        if (quiz && isMounted) {
+            setTimeLeft(quiz.timeLimit * 60);
+            setCurrentIndex(0);
+            setSelectedAnswers([]);
+            setShowResults(false);
+        }
+    }, [quiz, isMounted]);
+
+    // Timer
+    useEffect(() => {
+        if (!isMounted || timeLeft <= 0 || showResults || !quiz) return;
 
         const timer = setInterval(() => {
-            setTimeLeft((prev) => prev - 1);
+            setTimeLeft((prev) => Math.max(0, prev - 1));
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [timeLeft, showResults]);
+    }, [timeLeft, showResults, quiz, isMounted]);
 
     if (!quiz) {
-        return <div className="text-center py-20 text-xl">Quiz not found 😢</div>;
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+                <div className="text-center">
+                    <h2 className="text-3xl font-bold mb-4">Quiz Not Found</h2>
+                    <Button onClick={() => router.push('/')}>Back to Home</Button>
+                </div>
+            </div>
+        );
     }
 
-    const currentQuestion = quiz.questions[currentQuestionIndex];
-    const progress = ((currentQuestionIndex + 1) / quiz.questions.length) * 100;
+    // Show loading until client is ready (prevents hydration mismatch)
+    if (!isMounted) {
+        return (
+            <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center">
+                <p className="text-xl">Loading quiz...</p>
+            </div>
+        );
+    }
 
-    const handleAnswerSelect = (optionIndex: number) => {
+    const currentQuestion = quiz.questions[currentIndex];
+    const progress = ((currentIndex + 1) / quiz.questions.length) * 100;
+
+    const handleSelect = (index: number) => {
         const newAnswers = [...selectedAnswers];
-        newAnswers[currentQuestionIndex] = optionIndex;
+        newAnswers[currentIndex] = index;
         setSelectedAnswers(newAnswers);
     };
 
     const handleNext = () => {
-        if (currentQuestionIndex < quiz.questions.length - 1) {
-            setCurrentQuestionIndex(currentQuestionIndex + 1);
+        if (currentIndex < quiz.questions.length - 1) {
+            setCurrentIndex(currentIndex + 1);
         } else {
             setShowResults(true);
         }
     };
 
     const handlePrevious = () => {
-        if (currentQuestionIndex > 0) {
-            setCurrentQuestionIndex(currentQuestionIndex - 1);
-        }
+        if (currentIndex > 0) setCurrentIndex(currentIndex - 1);
     };
 
-    const calculateScore = () => {
-        let score = 0;
-        selectedAnswers.forEach((answer, index) => {
-            if (answer === quiz.questions[index].correctAnswer) score++;
-        });
-        return score;
-    };
-
-    const score = calculateScore();
-    const percentage = Math.round((score / quiz.questions.length) * 100);
+    const score = selectedAnswers.reduce((acc, ans, i) =>
+        ans === quiz.questions[i].correctAnswer ? acc + 1 : acc, 0
+    );
 
     if (showResults) {
+        const percentage = Math.round((score / quiz.questions.length) * 100);
         return (
-            <div className="min-h-screen bg-gray-50 py-12">
-                <div className="max-w-2xl mx-auto px-6">
-                    <div className="bg-white rounded-3xl shadow-xl p-10 text-center">
-                        <h1 className="text-4xl font-bold mb-2">Quiz Complete! 🎉</h1>
-                        <p className="text-gray-600 mb-8">{quiz.title}</p>
-
-                        <div className="text-8xl font-bold text-indigo-600 mb-2">{percentage}%</div>
-                        <p className="text-xl text-gray-700 mb-8">
-                            You scored <span className="font-semibold">{score}</span> out of {quiz.questions.length}
-                        </p>
-
-                        <button
-                            onClick={() => router.push('/')}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-10 py-4 rounded-2xl font-medium text-lg transition-colors"
-                        >
-                            Back to All Quizzes
-                        </button>
-                    </div>
+            <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-12">
+                <div className="max-w-md mx-auto px-6 text-center">
+                    <Trophy className="h-20 w-20 mx-auto text-yellow-500 mb-6" />
+                    <h1 className="text-4xl font-bold mb-2">Quiz Complete!</h1>
+                    <p className="text-2xl mb-8">{percentage}% — {score}/{quiz.questions.length}</p>
+                    <Button onClick={() => router.push('/')} size="lg" className="w-full">
+                        Back to All Quizzes
+                    </Button>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12">
+        <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-12">
             <div className="max-w-3xl mx-auto px-6">
                 <div className="flex justify-between items-center mb-8">
                     <div>
                         <h1 className="text-3xl font-bold">{quiz.title}</h1>
-                        <p className="text-gray-600">
-                            Question {currentQuestionIndex + 1} of {quiz.questions.length}
+                        <p className="text-muted-foreground">
+                            Question {currentIndex + 1} of {quiz.questions.length}
                         </p>
                     </div>
-                    <div className="text-right">
-                        <div className="text-2xl font-mono font-bold text-red-600">
-                            {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
-                        </div>
-                        <p className="text-xs text-gray-500">Time Remaining</p>
-                    </div>
+                    <Badge variant="outline" className="font-mono px-4 py-2">
+                        <Clock className="inline mr-2 h-4 w-4" />
+                        {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
+                    </Badge>
                 </div>
 
-                <div className="w-full bg-gray-200 h-2 rounded-full mb-8 overflow-hidden">
-                    <div
-                        className="h-full bg-indigo-600 transition-all duration-300"
-                        style={{ width: `${progress}%` }}
-                    />
-                </div>
+                <Progress value={progress} className="h-3 mb-10" />
 
-                <div className="bg-white rounded-3xl shadow-xl p-10 mb-8">
-                    <h2 className="text-2xl font-semibold text-gray-900 mb-8">
-                        {currentQuestion.question}
-                    </h2>
-
-                    <div className="space-y-4">
-                        {currentQuestion.options.map((option, index) => (
-                            <button
-                                key={index}
-                                onClick={() => handleAnswerSelect(index)}
-                                className={`w-full text-left p-5 rounded-2xl border-2 transition-all ${selectedAnswers[currentQuestionIndex] === index
-                                        ? 'border-indigo-600 bg-indigo-50'
-                                        : 'border-gray-200 hover:border-gray-300'
-                                    }`}
+                <Card className="mb-10">
+                    <CardHeader>
+                        <CardTitle className="text-xl">{currentQuestion.question}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {currentQuestion.options.map((option, i) => (
+                            <Button
+                                key={i}
+                                variant={selectedAnswers[currentIndex] === i ? "default" : "outline"}
+                                className="w-full text-left justify-start h-auto py-4"
+                                onClick={() => handleSelect(i)}
                             >
                                 {option}
-                            </button>
+                            </Button>
                         ))}
-                    </div>
-                </div>
+                    </CardContent>
+                </Card>
 
-                <div className="flex justify-between">
-                    <button
+                <div className="flex gap-4">
+                    <Button
+                        variant="outline"
                         onClick={handlePrevious}
-                        disabled={currentQuestionIndex === 0}
-                        className="px-8 py-4 rounded-2xl border border-gray-300 disabled:opacity-50 font-medium"
+                        disabled={currentIndex === 0}
+                        className="flex-1"
                     >
-                        Previous
-                    </button>
-
-                    <button
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Previous
+                    </Button>
+                    <Button
                         onClick={handleNext}
-                        disabled={selectedAnswers[currentQuestionIndex] === undefined}
-                        className="px-10 py-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium rounded-2xl transition-colors"
+                        disabled={selectedAnswers[currentIndex] === undefined}
+                        className="flex-1"
                     >
-                        {currentQuestionIndex === quiz.questions.length - 1 ? 'Finish Quiz' : 'Next Question'}
-                    </button>
+                        {currentIndex === quiz.questions.length - 1 ? "Finish Quiz" : "Next"}
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
                 </div>
             </div>
         </div>
